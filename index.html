@@ -41,13 +41,31 @@ a{color:#005bd3;text-decoration:none}a:hover{text-decoration:underline}
 .err{background:#fed1d7;color:#8e0b21;padding:12px 16px;border-radius:12px;margin-bottom:16px;display:none}
 .empty{padding:30px;text-align:center;color:var(--mut)}
 .right{margin-left:auto}
+.btn{background:var(--blue);color:#fff;border:0;border-radius:8px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer}
+.btn:disabled{opacity:.5;cursor:default}.btn.sec{background:#fff;color:#303030;border:1px solid #c9c9c9}
+.head{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap}.head .btn{margin-left:auto}
+#comp{display:none}.form{padding:16px;display:grid;gap:12px;max-width:560px}
+.form label{font-weight:600;display:block;margin-bottom:4px}.form input,.form select{width:100%}
+.res{border:1px solid var(--bd);border-radius:8px;max-height:220px;overflow:auto}
+.res div{padding:8px 10px;cursor:pointer;border-bottom:1px solid #eee}.res div:hover{background:#f3f3f3}
+.picked{background:var(--mint);padding:8px 10px;border-radius:8px}
+.code{font-size:28px;font-weight:800;letter-spacing:2px;color:var(--blue);background:var(--pink);padding:14px;border-radius:10px;text-align:center}
 @media(max-width:700px){.hide-s{display:none}}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>TuftCrowd Membership</h1>
-  <p class="sub">All pass holders · Roeland Street &amp; Tyger Valley · <span id="updated">Loading…</span></p>
+  <div class="head"><div><h1>TuftCrowd Membership</h1>
+  <p class="sub">All pass holders · Roeland Street &amp; Tyger Valley · <span id="updated">Loading…</span></p></div>
+  <button class="btn" id="compBtn" style="display:none">+ Issue complimentary pass</button></div>
+  <div class="panel" id="comp"><h2>Issue complimentary pass (R0) · Account owner only</h2><div class="form" id="compForm">
+    <div><label>Staff member / customer</label><input id="cq" placeholder="Type name, email or phone"><div class="res" id="cres" style="display:none"></div><div id="cpicked"></div>
+    <div class="mut">Not found? Add them first in Customers → Add customer (with their email), then search again.</div></div>
+    <div><label>Pass type</label><select id="ctype"></select></div>
+    <div><label>Note</label><input id="cnote" value="Staff pass"></div>
+    <div><label><input type="checkbox" id="ctag" checked style="width:auto"> Add customer tag "Staff"</label></div>
+    <div><button class="btn" id="cgo" disabled>Issue pass</button> <button class="btn sec" id="ccancel">Cancel</button></div>
+  </div><div class="form" id="compDone" style="display:none"></div></div>
   <div class="err" id="err"></div>
   <div class="cards" id="cards"></div>
   <div class="panel">
@@ -68,6 +86,7 @@ a{color:#005bd3;text-decoration:none}a:hover{text-decoration:underline}
   </div>
   <p class="mut">Click a row to see its usage history. Passes are activated in POS after payment. To extend, issue a new number or void a pass, open the customer page.</p>
 </div>
+<script src="comp.js"></script>
 <script>
 const PASS='$app:pass';
 const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -130,6 +149,33 @@ $('csv').onclick=()=>{const h=['Customer','Pass type','Last 4','Hours left','Tot
   const lines=[h,...rows().map(p=>[p.customer_name,p.pass_type_name,p.code_last4,p.credits_remaining,p.credits_total,p.purchase_date,p.expiry_date,p.order_name,p.amount_paid,p.purchase_location,status(p)])]
   .map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines],{type:'text/csv'}));a.download='tuftcrowd-passes-'+today()+'.csv';a.click()};
+
+// ---- Complimentary passes (account owner only)
+let picked=null,types=[],tmr=null;
+(async()=>{try{const u=await shopify.user();if(u&&u.accountAccess==='Account owner')$('compBtn').style.display='inline-block'}catch(e){}})();
+$('compBtn').onclick=async()=>{$('comp').style.display='block';$('compForm').style.display='grid';$('compDone').style.display='none';
+  if(!types.length){types=(await TC.getPassTypes()).filter(t=>t.active);$('ctype').innerHTML=types.map((t,i)=>`<option value="${i}" ${/10/.test(t.name)?'selected':''}>${esc(t.name)} (${t.credits} ${esc(t.unit)}, ${t.validity_months} months)</option>`).join('')}};
+$('ccancel').onclick=()=>{$('comp').style.display='none'};
+$('cq').oninput=()=>{clearTimeout(tmr);const q=$('cq').value.trim();if(q.length<2){$('cres').style.display='none';return}
+  tmr=setTimeout(async()=>{const d=await TC.gql(`query($q:String!){customers(first:10,query:$q){nodes{id displayName email phone tags}}}`,{q});
+  const n=d.customers.nodes;$('cres').style.display='block';$('cres').innerHTML=n.length?n.map((c,i)=>`<div data-i="${i}">${esc(c.displayName)} <span class="mut">${esc(c.email||c.phone||'')}</span></div>`).join(''):'<div class="mut">No customer found</div>';
+  $('cres').onclick=e=>{const el=e.target.closest('[data-i]');if(!el)return;picked=n[+el.dataset.i];$('cres').style.display='none';$('cq').value='';
+   $('cpicked').innerHTML=`<div class="picked">${esc(picked.displayName)} · ${esc(picked.email||picked.phone||'')}</div>`;$('cgo').disabled=false}},300)};
+$('cgo').onclick=async()=>{if(!picked)return;const t=types[+$('ctype').value];
+  if(!confirm(`Issue a FREE ${t.name} to ${picked.displayName}?`))return;
+  $('cgo').disabled=true;$('cgo').textContent='Issuing…';
+  try{const r=await TC.issueComplimentary(picked,t,$('cnote').value.trim(),{staff:'Account owner',location:'Admin'});
+    if($('ctag').checked){try{await TC.gql(`mutation($id:ID!,$t:[String!]!){tagsAdd(id:$id,tags:$t){userErrors{message}}}`,{id:picked.id,t:['Staff']})}catch(e){}}
+    $('compForm').style.display='none';$('compDone').style.display='grid';
+    $('compDone').innerHTML=`<div><b>Done.</b> ${esc(t.name)} issued to <b>${esc(picked.displayName)}</b> · R0.00 · expires ${fd(r.pass.expiry_date)}</div>
+      <div class="code">${TC.formatCode(r.code)}</div>
+      <div class="mut">Send this pass number to the staff member now – it is only shown once. They can also log in at tuftcrowd.co.za/account (My Membership) with their email to see the number and QR code.</div>
+      <div><button class="btn" id="cagain">Issue another</button> <button class="btn sec" id="cclose">Close</button></div>`;
+    $('cagain').onclick=()=>{picked=null;$('cpicked').innerHTML='';$('compForm').style.display='grid';$('compDone').style.display='none'};
+    $('cclose').onclick=()=>{$('comp').style.display='none'};
+    passes=await load();render();
+  }catch(e){alert('Could not issue pass: '+e.message)}
+  $('cgo').disabled=false;$('cgo').textContent='Issue pass';picked=null;$('cpicked').innerHTML='';$('cgo').disabled=true};
 load().then(p=>{passes=p;$('updated').textContent='Updated '+fdt(new Date().toISOString());render()})
  .catch(e=>{$('err').style.display='block';$('err').textContent='Could not load passes: '+e.message+(location.ancestorOrigins&&location.ancestorOrigins.length?'':' (open this page from Shopify admin → Apps → TuftCrowd Membership)');$('updated').textContent=''});
 </script>
