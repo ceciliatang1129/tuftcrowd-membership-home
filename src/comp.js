@@ -1,2 +1,2 @@
-import {getPassTypes, issueComplimentary, formatCode, gql} from '../../tuftcrowd-membership/lib/membership.js';
-window.TC = {getPassTypes, issueComplimentary, formatCode, gql};
+import {getPassTypes, issueComplimentary, issuePending, listPendingPasses, formatCode, gql} from '../../tuftcrowd-membership/lib/membership.js';
+window.TC = {getPassTypes, issueComplimentary, issuePending, listPendingPasses, formatCode, gql};

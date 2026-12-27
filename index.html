@@ -44,6 +44,8 @@ a{color:#005bd3;text-decoration:none}a:hover{text-decoration:underline}
 .btn{background:var(--blue);color:#fff;border:0;border-radius:8px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer}
 .btn:disabled{opacity:.5;cursor:default}.btn.sec{background:#fff;color:#303030;border:1px solid #c9c9c9}
 .head{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap}.head .btn{margin-left:auto}
+#pend h2{background:var(--yellow);color:var(--blue)}#pend h2.none{background:#fff;color:inherit}
+#pdone .ok{padding:14px 16px;border-bottom:1px solid var(--bd);display:grid;gap:8px}
 #comp{display:none}.form{padding:16px;display:grid;gap:12px;max-width:560px}
 .form label{font-weight:600;display:block;margin-bottom:4px}.form input,.form select{width:100%}
 .res{border:1px solid var(--bd);border-radius:8px;max-height:220px;overflow:auto}
@@ -67,6 +69,8 @@ a{color:#005bd3;text-decoration:none}a:hover{text-decoration:underline}
     <div><button class="btn" id="cgo" disabled>Issue pass</button> <button class="btn sec" id="ccancel">Cancel</button></div>
   </div><div class="form" id="compDone" style="display:none"></div></div>
   <div class="err" id="err"></div>
+  <div class="panel" id="pend"><h2 class="none" id="phead">Waiting for activation</h2><div id="pdone"></div>
+    <table><tbody id="prows"><tr><td class="mut">Loading…</td></tr></tbody></table></div>
   <div class="cards" id="cards"></div>
   <div class="panel">
     <h2>By pass type</h2>
@@ -84,9 +88,9 @@ a{color:#005bd3;text-decoration:none}a:hover{text-decoration:underline}
       <tbody id="rows"></tbody>
     </table>
   </div>
-  <p class="mut">Click a row to see its usage history. Passes are activated in POS after payment. To extend, issue a new number or void a pass, open the customer page.</p>
+  <p class="mut">Click a row to see its usage history. Passes bought in store are activated in POS after payment; online purchases are activated in "Waiting for activation" at the top of this page. To extend, issue a new number or void a pass, open the customer page.</p>
 </div>
-<script src="comp.js"></script>
+<script src="comp.js?v=3"></script>
 <script>
 const PASS='$app:pass';
 const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -176,6 +180,30 @@ $('cgo').onclick=async()=>{if(!picked)return;const t=types[+$('ctype').value];
     passes=await load();render();
   }catch(e){alert('Could not issue pass: '+e.message)}
   $('cgo').disabled=false;$('cgo').textContent='Issue pass';picked=null;$('cpicked').innerHTML='';$('cgo').disabled=true};
+
+// ---- Waiting for activation (paid orders whose pass has not been issued yet)
+let pend=[],pbusy=false;
+async function loadPending(){
+  try{pend=await TC.listPendingPasses();renderPending()}
+  catch(e){$('phead').className='none';$('phead').textContent='Waiting for activation';$('prows').innerHTML=`<tr><td>Could not load waiting passes: ${esc(e.message)}</td></tr>`}
+}
+function renderPending(){
+  const n=pend.reduce((a,p)=>a+p.quantity,0);
+  $('phead').className=n?'':'none';$('phead').textContent=`Waiting for activation (${n})`;
+  $('prows').innerHTML=pend.length?pend.map((p,i)=>{const c=p.order.customer;
+    return `<tr><td>${c?`<a href="shopify:admin/customers/${num(c.id)}" target="_top">${esc(c.displayName)}</a>`:'No customer'}</td><td>${esc(p.passType.name)}${p.quantity>1?' × '+p.quantity:''}<div class="mut">${esc(p.order.location)}</div></td><td><a href="shopify:admin/orders/${num(p.order.id)}" target="_top">${esc(p.order.name)}</a><div class="mut">${fd(p.order.processedAt)}</div></td><td class="n hide-s">${esc(p.amount)}</td><td class="n">${c?`<button class="btn" data-p="${i}" ${pbusy?'disabled':''}>Activate pass</button>`:'<span class="mut">Add a customer to this order first</span>'}</td></tr>`}).join('')
+    :'<tr><td class="mut">No passes waiting. Paid orders from the last 60 days appear here automatically.</td></tr>';
+}
+$('prows').onclick=async e=>{const b=e.target.closest('[data-p]');if(!b||pbusy)return;const p=pend[+b.dataset.p];
+  if(!confirm(`Activate ${p.passType.name}${p.quantity>1?' × '+p.quantity:''} for ${p.order.customer.displayName} (order ${p.order.name})?`))return;
+  pbusy=true;renderPending();$('phead').textContent='Activating…';
+  try{const r=await TC.issuePending(p,{staff:'Admin',location:'Admin'});
+    if(r.length)$('pdone').insertAdjacentHTML('afterbegin',r.map(x=>`<div class="ok"><div><b>Activated.</b> ${esc(p.passType.name)} for <b>${esc(p.order.customer.displayName)}</b> · order ${esc(p.order.name)} · expires ${fd(x.pass.expiry_date)}</div><div class="code">${TC.formatCode(x.code)}</div><div class="mut">Pass number is shown here once. The customer can always see it, with the QR code, at tuftcrowd.co.za/account → My Membership.</div></div>`).join(''));
+  }catch(err){alert('Could not activate pass: '+err.message)}
+  pbusy=false;await loadPending();
+  try{passes=await load();render()}catch(err){}
+};
+loadPending();
 load().then(p=>{passes=p;$('updated').textContent='Updated '+fdt(new Date().toISOString());render()})
  .catch(e=>{$('err').style.display='block';$('err').textContent='Could not load passes: '+e.message+(location.ancestorOrigins&&location.ancestorOrigins.length?'':' (open this page from Shopify admin → Apps → TuftCrowd Membership)');$('updated').textContent=''});
 </script>
