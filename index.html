@@ -88,9 +88,9 @@ a{color:#005bd3;text-decoration:none}a:hover{text-decoration:underline}
       <tbody id="rows"></tbody>
     </table>
   </div>
-  <p class="mut">Click a row to see its usage history. Passes bought in store are activated in POS after payment; online purchases are activated in "Waiting for activation" at the top of this page. To extend, issue a new number or void a pass, open the customer page.</p>
+  <p class="mut">Click a row to see its usage history. Passes bought in store are activated and emailed automatically after payment; online purchases are activated in "Waiting for activation" at the top of this page. To extend, issue a new number or void a pass, open the customer page.</p>
 </div>
-<script src="comp.js?v=6"></script>
+<script src="comp.js?v=7"></script>
 <script>
 const PASS='$app:pass';
 const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -192,6 +192,7 @@ function mailBox(el,items,m){el.removeAttribute('data-mail');const on=TC.EMAIL_O
     try{mailBox(el,items,{sentTo:await TC.saveAndEmail(items,v,m.email)})}catch(e){mailBox(el,items,{email:m.email,error:e.message});el.querySelector('input').value=v}}}
 
 // ---- Waiting for activation (paid orders whose pass has not been issued yet)
+TC.cleanUpDrafts(); // removes temporary drafts left by pass emails
 let pend=[],pbusy=false;
 async function loadPending(){
   try{pend=await TC.listPendingPasses();renderPending()}
