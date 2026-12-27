@@ -90,7 +90,7 @@ a{color:#005bd3;text-decoration:none}a:hover{text-decoration:underline}
   </div>
   <p class="mut">Click a row to see its usage history. Passes bought in store are activated in POS after payment; online purchases are activated in "Waiting for activation" at the top of this page. To extend, issue a new number or void a pass, open the customer page.</p>
 </div>
-<script src="comp.js?v=3"></script>
+<script src="comp.js?v=4"></script>
 <script>
 const PASS='$app:pass';
 const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -181,6 +181,13 @@ $('cgo').onclick=async()=>{if(!picked)return;const t=types[+$('ctype').value];
   }catch(e){alert('Could not issue pass: '+e.message)}
   $('cgo').disabled=false;$('cgo').textContent='Issue pass';picked=null;$('cpicked').innerHTML='';$('cgo').disabled=true};
 
+// ---- Email status after activation; asks for an address if the customer has none
+function mailBox(el,items,m){el.removeAttribute('data-mail');
+  if(m.sentTo){el.innerHTML=`<div>Email sent to <b>${esc(m.sentTo)}</b> with the pass number and where to find the QR code.</div>`;return}
+  el.innerHTML=`<div><b>${m.email?'Email not sent.':'No email on file. Ask the customer for their email.'}</b> ${esc(m.error)}</div><div class="bar" style="padding:0;border:0"><input type="email" aria-label="Customer email" placeholder="Customer email" value="${esc(m.email)}"><button class="btn">Save and send email</button></div>`;
+  const b=el.querySelector('button');b.onclick=async()=>{const v=el.querySelector('input').value;b.disabled=true;b.textContent='Sending…';
+    try{mailBox(el,items,{sentTo:await TC.saveAndEmail(items,v,m.email)})}catch(e){mailBox(el,items,{email:m.email,error:e.message});el.querySelector('input').value=v}}}
+
 // ---- Waiting for activation (paid orders whose pass has not been issued yet)
 let pend=[],pbusy=false;
 async function loadPending(){
@@ -198,7 +205,10 @@ $('prows').onclick=async e=>{const b=e.target.closest('[data-p]');if(!b||pbusy)r
   if(!confirm(`Activate ${p.passType.name}${p.quantity>1?' × '+p.quantity:''} for ${p.order.customer.displayName} (order ${p.order.name})?`))return;
   pbusy=true;renderPending();$('phead').textContent='Activating…';
   try{const r=await TC.issuePending(p,{staff:'Admin',location:'Admin'});
-    if(r.length)$('pdone').insertAdjacentHTML('afterbegin',r.map(x=>`<div class="ok"><div><b>Activated.</b> ${esc(p.passType.name)} for <b>${esc(p.order.customer.displayName)}</b> · order ${esc(p.order.name)} · expires ${fd(x.pass.expiry_date)}</div><div class="code">${TC.formatCode(x.code)}</div><div class="mut">Pass number is shown here once. The customer can always see it, with the QR code, at tuftcrowd.co.za/account → My Membership.</div></div>`).join(''));
+    if(!r.length)throw new Error('it was already activated.');
+    const mail=await TC.autoEmail(r);
+    $('pdone').insertAdjacentHTML('afterbegin',r.map(x=>`<div class="ok"><div><b>Activated.</b> ${esc(p.passType.name)} for <b>${esc(p.order.customer.displayName)}</b> · order ${esc(p.order.name)} · expires ${fd(x.pass.expiry_date)}</div><div class="code">${TC.formatCode(x.code)}</div><div><b>Give this number to the customer.</b> They show it, or their QR code, on every visit.</div></div>`).join('')+'<div class="ok" data-mail></div>');
+    mailBox($('pdone').querySelector('[data-mail]'),r,mail);
   }catch(err){alert('Could not activate pass: '+err.message)}
   pbusy=false;await loadPending();
   try{passes=await load();render()}catch(err){}
