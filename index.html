@@ -90,7 +90,7 @@ a{color:#005bd3;text-decoration:none}a:hover{text-decoration:underline}
   </div>
   <p class="mut">Click a row to see its usage history. Passes bought in store are activated in POS after payment; online purchases are activated in "Waiting for activation" at the top of this page. To extend, issue a new number or void a pass, open the customer page.</p>
 </div>
-<script src="comp.js?v=4"></script>
+<script src="comp.js?v=5"></script>
 <script>
 const PASS='$app:pass';
 const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -182,10 +182,11 @@ $('cgo').onclick=async()=>{if(!picked)return;const t=types[+$('ctype').value];
   $('cgo').disabled=false;$('cgo').textContent='Issue pass';picked=null;$('cpicked').innerHTML='';$('cgo').disabled=true};
 
 // ---- Email status after activation; asks for an address if the customer has none
-function mailBox(el,items,m){el.removeAttribute('data-mail');
+function mailBox(el,items,m){el.removeAttribute('data-mail');const on=TC.EMAIL_ON;
+  if(!on&&(m.sentTo||(m.email&&!m.error))){el.innerHTML=`<div>${esc(TC.signInHint(m.sentTo||m.email))}</div>`;return}
   if(m.sentTo){el.innerHTML=`<div>Email sent to <b>${esc(m.sentTo)}</b> with the pass number and where to find the QR code.</div>`;return}
-  el.innerHTML=`<div><b>${m.email?'Email not sent.':'No email on file. Ask the customer for their email.'}</b> ${esc(m.error)}</div><div class="bar" style="padding:0;border:0"><input type="email" aria-label="Customer email" placeholder="Customer email" value="${esc(m.email)}"><button class="btn">Save and send email</button></div>`;
-  const b=el.querySelector('button');b.onclick=async()=>{const v=el.querySelector('input').value;b.disabled=true;b.textContent='Sending…';
+  el.innerHTML=`<div><b>${m.email?(on?'Email not sent.':'Email not saved.'):'No email on file. Ask the customer for their email.'}</b> ${esc(m.error)}</div><div class="bar" style="padding:0;border:0"><input type="email" aria-label="Customer email" placeholder="Customer email" value="${esc(m.email)}"><button class="btn">${on?'Save and send email':'Save email'}</button></div>`;
+  const b=el.querySelector('button');b.onclick=async()=>{const v=el.querySelector('input').value;b.disabled=true;b.textContent=on?'Sending…':'Saving…';
     try{mailBox(el,items,{sentTo:await TC.saveAndEmail(items,v,m.email)})}catch(e){mailBox(el,items,{email:m.email,error:e.message});el.querySelector('input').value=v}}}
 
 // ---- Waiting for activation (paid orders whose pass has not been issued yet)
